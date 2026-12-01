@@ -278,6 +278,7 @@ document.addEventListener('click',async e=>{
  else if(a==='rsubmit')submitReport();
  else if(a==='rprint')doPrint(docR(R));
  else if(a==='rword')doWordR(docR(R),'ARAL_AnnexF_G_'+(R.name||'report'));
+ else if(a==='rnewmonth')newMonthReport();
  else if(a==='rnew'){R=freshR();rsaved=null;renderReport()}
  else staffClick(b,a);
 });
@@ -614,6 +615,13 @@ function renderHome(){$('#app').innerHTML=`<div class="hero"><h2>Mabuhay! Welcom
  <button class="tile" data-act="go-lookup"><span class="ic">🔎</span><span><b>Check my application or report</b><small>Use your Reference number and PIN: see the status, print your copies and your contract</small></span></button>
  <button class="tile" data-act="go-forms"><span class="ic">📁</span><span><b>ARAL Forms</b><small>Blank copies of the memos and annexes to open or download</small></span></button>
  <button class="tile" data-act="staff"><span class="ic">🏫</span><span><b>Staff area</b><small>School Heads, encoders and SDO HRMO: evaluation, registries, contract</small></span></button></div>`}
+// Naka-lock ang Month kapag na-save na ang report (may reference number)
+const monthLocked=D=>!!D.ref&&/^\d{4}-\d{2}$/.test(D.month);
+function monthField(D){const f=T('Month','month',{type:'month',w:'w2',req:1,ph:'2026-12'});return monthLocked(D)?f.replace('<input ','<input disabled '):f}
+function newMonthReport(){
+ if(!confirm('Start a new report for another month?\n\nReport '+R.ref+' stays as last saved. Changes you have not saved will NOT be added to it.\nYour details and sessions will be copied, but all session dates will be blank.'))return;
+ R=JSON.parse(JSON.stringify(R));R.ref='';rsaved=null;rsavedMail=null;R.month='';R.period='';R.headSig='';R.headSigAt='';
+ R.sessions.forEach(s=>{s.date=''});renderReport()}
 function renderReport(){
  const o=R,sess=o.sessions.map((s,i)=>`<div class="sessbox"><b>Session ${i+1}</b>
  <div class="grid" style="margin-top:8px">${T('Date','sessions.'+i+'.date',{type:'date',w:'w2'})}${SEL('Subject','sessions.'+i+'.subject',['Reading','Math','Science','Other support'],{w:'w2'})}${T('Grade Level','sessions.'+i+'.grade',{w:'w2',ph:'e.g. Grade 2'})}
@@ -624,9 +632,10 @@ function renderReport(){
  $('#app').innerHTML=`<div class="card"><h2>Monthly report: Annex F (DTR) and Annex G (Accomplishment Report)</h2><p class="sub">Type your details and list each session once. The DTR and the Accomplishment Report are both made from this list.</p>
  <div class="grid">${RAD('I am an','role',[['tutor','ARAL Tutor'],['aide','ARAL Support Aide']],{rr:1})}
  ${T('Full Name of ARAL Tutor/Support Aide','name',{w:'w3',req:1})}${SCH('DepEd School (do not abbreviate)','school',{w:'w3'})}
- ${T('Month','month',{type:'month',w:'w2',req:1})}${T('Inclusive Period (auto if blank)','period',{w:'w4',ph:autoPeriod(o)||'e.g. October 1–31, 2026'})}
+ ${monthField(o)}${T('Inclusive Period (auto if blank)','period',{w:'w4',ph:autoPeriod(o)||'e.g. October 1–31, 2026'})}
  <div class="f"><span>Area of Specialization (check all that applies)</span><div class="chk">${CB('Reading','areas.reading')}${CB('Science','areas.science')}${CB('Mathematics','areas.math')}</div></div></div>
  <div class="grid" style="margin-top:12px">${sigBox('Your e-signature (optional)',o.sig,'sig-r','sigrm-r')}${o.ref?'':'<label class="f w3"><span>Email (optional): we will email your reference number</span><input type="text" inputmode="email" data-p="email" value="'+esc(o.email||'')+'" placeholder="name@example.com"></label><label class="f w3"><span>Create a PIN (4 to 6 digits) <b>*</b></span><input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" data-p="pin" value="'+esc(o.pin)+'" placeholder="You will need it to edit this report"></label>'}</div>
+ ${monthLocked(o)?'<div class="msg info">The month is locked because this report is already saved. For another month, use the button below. If the saved month is wrong, tell your School Head or the staff.<br><button class="b2" data-act="rnewmonth" style="margin-top:8px">New report for another month</button></div>':''}
  <h3>Sessions</h3>${sess}<button class="b2" data-act="addses">+ Add session</button>
  <div class="msg info" style="margin-top:12px">Total hours rendered: <span class="tot" id="tot"></span></div>
  <div id="rMsg">${rsaved?`<div class="msg ok"><b>Saved.</b> Reference <b>${esc(rsaved)}</b>${rsavedMail===true?' (emailed to you)':rsavedMail===false?' (we could not email it, so please write it down)':''}. <button class="b2" data-act="copyref" style="padding:4px 10px;font-size:12px">Copy</button> <b>Write it down with your PIN</b>: use them under “Check my application or report” to edit, reprint, or get the copy signed by your School Head. Print the forms, sign them by hand if you did not e-sign, and submit the signed copies.</div>`:''}</div>
@@ -636,9 +645,10 @@ function renderReport(){
  updTot();window.scrollTo(0,0)}
 async function submitReport(){
  const miss=[];if(!/^\d{4,6}$/.test(R.pin||''))miss.push('a PIN of 4 to 6 digits');if(!R.name.trim())miss.push('name');if(!R.school.trim())miss.push('school');if(!R.month)miss.push('month');
+ if(R.month&&!/^\d{4}-\d{2}$/.test(R.month))miss.push('month in the format YYYY-MM (e.g. 2026-12)');
  const ok=R.sessions.filter(s=>s.date&&s.tin&&s.tout);if(!ok.length)miss.push('at least one complete session (date, time in, time out)');
  const bad=R.sessions.some(s=>s.tin&&s.tout&&mins(s.tin,s.tout)===0);
- const outM=R.month&&R.sessions.some(s=>s.date&&s.date.slice(0,7)!==R.month);
+ const outM=/^\d{4}-\d{2}$/.test(R.month)&&R.sessions.some(s=>s.date&&s.date.slice(0,7)!==R.month);
  if(outM){$('#rMsg').innerHTML='<div class="msg err">A session date is outside the month you chose. Change the month or fix the date.</div>';return}
  if(miss.length){$('#rMsg').innerHTML='<div class="msg err">Please complete: '+esc(miss.join(', '))+'.</div>';return}
  if(bad){$('#rMsg').innerHTML='<div class="msg err">A session has a Time Out that is not later than its Time In.</div>';return}
